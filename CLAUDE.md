@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Align Finder CMS is a modern content management system for finding orthodontic and aesthetic medical providers (矯正歯科・美容医療・美容整形). This is a Japanese language platform that allows users to search for clinics and doctors by procedure category, view detailed profiles, reviews, and before/after photos.
 
-**Current State**: Frontend implementation complete (Next.js 14). Backend (NestJS + Prisma + PostgreSQL) is planned but not yet implemented.
+**Current State**: Frontend implementation complete (Next.js 14). Backend (NestJS + Prisma + PostgreSQL) MVP is implemented.
 
 ## Development Commands
 
@@ -14,8 +14,24 @@ Align Finder CMS is a modern content management system for finding orthodontic a
 # Install dependencies
 pnpm install
 
-# Run Next.js development server (http://localhost:3000)
+# Environment setup (IMPORTANT: .env is in apps/api/)
+cd apps/api
+cp .env.example .env
+cd ../..
+
+# Start Docker services (PostgreSQL + MinIO)
+pnpm docker:up
+
+# Initialize database
+pnpm db:generate
+pnpm db:migrate
+
+# Run both frontend and backend
 pnpm dev
+
+# Run individually
+pnpm dev:admin    # Frontend only (http://localhost:3000)
+pnpm dev:api      # Backend only (http://localhost:3001/api)
 
 # Build for production
 pnpm build
@@ -23,9 +39,10 @@ pnpm build
 # Run linting
 pnpm lint
 
-# Planned future commands (when backend is implemented):
-# pnpm --filter api dev          # Run NestJS API server
-# pnpm -w dlx prisma migrate dev # Run database migrations
+# Database commands
+pnpm db:studio    # Open Prisma Studio
+pnpm db:migrate   # Run migrations
+pnpm db:generate  # Generate Prisma Client
 ```
 
 ## Project Structure
@@ -35,17 +52,29 @@ This is a **pnpm monorepo** with the following structure:
 ```
 align-finder-cms/
 ├── apps/
-│   └── admin/              # Next.js 14 frontend (currently the only app)
+│   ├── admin/              # Next.js 14 frontend
+│   │   ├── src/
+│   │   │   ├── app/        # Next.js App Router pages
+│   │   │   ├── components/ # React components
+│   │   │   │   ├── ui/     # Base UI components (shadcn/ui pattern)
+│   │   │   │   └── *.tsx   # Feature components
+│   │   │   └── lib/        # Utilities (utils.ts for cn() helper)
+│   │   └── public/         # Static assets
+│   └── api/                # NestJS backend (MVP implemented)
 │       ├── src/
-│       │   ├── app/        # Next.js App Router pages
-│       │   ├── components/ # React components
-│       │   │   ├── ui/     # Base UI components (shadcn/ui pattern)
-│       │   │   └── *.tsx   # Feature components
-│       │   └── lib/        # Utilities (utils.ts for cn() helper)
-│       └── public/         # Static assets
+│       │   ├── auth/       # JWT authentication
+│       │   ├── users/      # User management (ADMIN/EDITOR)
+│       │   ├── articles/   # Article management (CRUD + publish)
+│       │   ├── prisma/     # Prisma service
+│       │   └── common/     # Guards, decorators
+│       ├── prisma/
+│       │   └── schema.prisma  # Database schema
+│       ├── .env.example    # Environment variables template
+│       └── .env            # Environment variables (create from .env.example)
 ├── packages/               # Shared packages (planned, currently empty)
+├── docker-compose.yml      # PostgreSQL + MinIO services
 └── docs/                   # Design and system documentation
-    ├── 01_system_design_overview.md  # Backend architecture (planned)
+    ├── 01_system_design_overview.md  # Backend architecture
     └── 02_ui_design_spec.md          # UI/UX design system
 ```
 
@@ -62,15 +91,23 @@ align-finder-cms/
   - `clsx` + `tailwind-merge` via `cn()` helper in `lib/utils.ts`
   - `class-variance-authority` for component variants
 
-### Backend (Planned, Not Implemented)
+### Backend (Implemented - MVP)
 
-When implementing the backend, refer to `docs/01_system_design_overview.md` for the full architecture. Key points:
+The backend is implemented with the following stack:
 
 - **Framework**: NestJS 10
-- **Database**: PostgreSQL with Prisma ORM
-- **Auth**: Auth0 or NextAuth with JWT
-- **Storage**: S3/GCS for media (development: local or MinIO)
-- **API**: RESTful with Swagger/OpenAPI documentation
+- **Database**: PostgreSQL 16 with Prisma 5 ORM
+- **Auth**: JWT authentication with Passport (Auth0/NextAuth integration planned)
+- **Storage**: Docker-based MinIO for development (S3/GCS for production planned)
+- **API**: RESTful with Swagger/OpenAPI automatic documentation
+- **Environment**: `.env` file located in `apps/api/.env` (not in root!)
+
+**Current Modules:**
+- **auth**: JWT strategy, token validation (`GET /api/auth/me`)
+- **users**: User CRUD with role-based access (ADMIN/EDITOR)
+- **articles**: Article CRUD + publish workflow with status management
+- **prisma**: Database connection service (global module)
+- **common**: Shared guards (JwtAuthGuard, RolesGuard) and decorators (@Roles)
 
 ## Design System (Critical)
 
@@ -173,9 +210,10 @@ Refer to these docs when making architectural decisions:
 
 ## Future Development
 
-When implementing backend features:
-1. Create `apps/api/` directory for NestJS application
-2. Set up Prisma schema based on `docs/01_system_design_overview.md`
-3. Use fixed types (Article, Page, MediaAsset) initially before generalizing to content_types
-4. Implement JWT authentication with role-based access control (ADMIN/EDITOR)
-5. Use docker-compose for local PostgreSQL/MinIO development environment
+Next steps for the project:
+1. Implement Auth0 or NextAuth for complete authentication flow
+2. Create frontend admin UI for user and article management
+3. Integrate TipTap rich text editor in article editing forms
+4. Add Pages and Media modules (currently commented out in Prisma schema)
+5. Implement public API endpoints with caching
+6. Add MinIO file upload integration for media module

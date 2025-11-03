@@ -12,7 +12,7 @@ Align Finder CMSは、矯正歯科・美容医療・美容整形のクリニッ�
 - **詳細プロフィール**: ドクターの経歴、専門分野、患者レビュー、写真ギャラリー
 - **レーティングシステム**: 総合評価と詳細な評価項目
 - **レスポンシブデザイン**: モバイルファーストのUIデザイン
-- **CMSバックエンド** (計画中): 記事・ページ管理、メディア管理、ユーザー管理
+- **CMSバックエンド**: ユーザー管理、記事管理（MVP実装済み）
 
 ## 🏗️ プロジェクト構成
 
@@ -21,16 +21,27 @@ Align Finder CMSは、矯正歯科・美容医療・美容整形のクリニッ�
 ```
 align-finder-cms/
 ├── apps/
-│   └── admin/              # Next.js 14 フロントエンドアプリ
+│   ├── admin/              # Next.js 14 フロントエンドアプリ
+│   │   ├── src/
+│   │   │   ├── app/        # App Router (Next.js 14)
+│   │   │   ├── components/ # UIコンポーネント
+│   │   │   └── lib/        # ユーティリティ
+│   │   └── public/         # 静的アセット
+│   └── api/                # NestJS バックエンドAPI（MVP実装済み）
 │       ├── src/
-│       │   ├── app/        # App Router (Next.js 14)
-│       │   ├── components/ # UIコンポーネント
-│       │   └── lib/        # ユーティリティ
-│       └── public/         # 静的アセット
-├── packages/               # 共有パッケージ（将来的に使用）
+│       │   ├── auth/       # JWT認証
+│       │   ├── users/      # ユーザー管理（ADMIN/EDITOR）
+│       │   ├── articles/   # 記事管理（CRUD + 公開機能）
+│       │   ├── prisma/     # Prismaサービス
+│       │   └── common/     # ガード、デコレーター
+│       └── prisma/
+│           └── schema.prisma  # データベーススキーマ
+├── packages/               # 共有パッケージ（将来使用予定）
 ├── docs/                   # プロジェクトドキュメント
 │   ├── 01_system_design_overview.md
 │   └── 02_ui_design_spec.md
+├── docker-compose.yml      # PostgreSQL + MinIO
+├── .env.example            # 環境変数テンプレート
 └── pnpm-workspace.yaml     # ワークスペース設定
 ```
 
@@ -45,22 +56,31 @@ align-finder-cms/
 - **[shadcn/ui](https://ui.shadcn.com/)** パターン - カスタムUIコンポーネント
 - **[Lucide React](https://lucide.dev/)** - SVGアイコンライブラリ
 
-### バックエンド（計画中）
+### バックエンド（実装済み）
 
-- **NestJS 10** - Node.jsフレームワーク
-- **Prisma** - ORMライブラリ
-- **PostgreSQL** - データベース
-- **Auth0/NextAuth** - 認証システム
-- **S3/GCS** - メディアストレージ
+- **[NestJS 10](https://nestjs.com/)** - Node.jsフレームワーク
+- **[Prisma 5](https://www.prisma.io/)** - ORMライブラリ
+- **[PostgreSQL 16](https://www.postgresql.org/)** - データベース
+- **[Passport JWT](https://www.passportjs.org/)** - JWT認証
+- **[Swagger/OpenAPI](https://swagger.io/)** - API自動ドキュメント
+- **[Docker Compose](https://docs.docker.com/compose/)** - 開発環境（PostgreSQL + MinIO）
+
+### 将来実装予定
+
+- **Auth0/NextAuth** - 完全な認証システム
+- **TipTap** - リッチテキストエディタ
+- **TanStack Query** - データフェッチング
+- **MinIO/S3** - メディアストレージ
 
 ## 📦 セットアップ
 
 ### 必要な環境
 
-- Node.js 20.x 以上
-- pnpm 10.20.0 以上
+- **Node.js** 20.x 以上
+- **pnpm** 10.20.0 以上
+- **Docker Desktop** - PostgreSQL と MinIO 用
 
-### インストール
+### 1. 依存関係のインストール
 
 ```bash
 # リポジトリのクローン
@@ -71,27 +91,193 @@ cd align-finder-cms
 pnpm install
 ```
 
-## 🛠️ 開発
+### 2. 環境変数の設定
 
-### 開発サーバーの起動
+バックエンドAPIの環境変数ファイルを作成：
 
 ```bash
-# Next.js 開発サーバー起動（http://localhost:3000）
+cd apps/api
+cp .env.example .env
+cd ../..
+```
+
+デフォルト値はローカル開発用に設定済みです。必要に応じて `apps/api/.env` を編集してください。
+
+### 3. Docker サービスの起動
+
+PostgreSQL と MinIO を起動：
+
+```bash
+pnpm docker:up
+```
+
+起動されるサービス：
+- **PostgreSQL**: `localhost:5432`
+- **MinIO API**: `localhost:9000`
+- **MinIO Console**: `localhost:9001`
+
+停止する場合：
+
+```bash
+pnpm docker:down
+```
+
+### 4. データベースの初期化
+
+Prisma Client を生成してマイグレーションを実行：
+
+```bash
+# Prisma Client生成
+pnpm db:generate
+
+# データベースマイグレーション実行
+pnpm db:migrate
+```
+
+マイグレーション名を聞かれたら `init` と入力してください。
+
+### 5. 管理者ユーザーの作成（オプション）
+
+Prisma Studio を使用して管理者ユーザーを作成：
+
+```bash
+pnpm db:studio
+```
+
+ブラウザで `http://localhost:5555` が開きます：
+
+1. `User` モデルに移動
+2. 「Add record」をクリック
+3. 入力：
+   - **email**: `admin@example.com`
+   - **name**: `Admin User`
+   - **role**: `ADMIN`
+4. 「Save」をクリック
+
+### 6. 開発サーバーの起動
+
+**フロントエンド + バックエンド両方起動:**
+
+```bash
 pnpm dev
 ```
 
-### ビルド
+**個別に起動する場合:**
 
 ```bash
-# プロダクションビルド
-pnpm build
+# フロントエンドのみ
+pnpm dev:admin
+
+# バックエンドのみ
+pnpm dev:api
 ```
 
-### Lint
+### 7. セットアップ確認
+
+**1. API ヘルスチェック:**
 
 ```bash
-# ESLint実行
-pnpm lint
+curl http://localhost:3001/api
+```
+
+期待される結果:
+```json
+{"status":"ok","message":"Align Finder CMS API is running"}
+```
+
+**2. Swagger ドキュメント:**
+
+ブラウザで `http://localhost:3001/api` を開く
+
+**3. フロントエンド:**
+
+ブラウザで `http://localhost:3000` を開く
+
+## 🛠️ 開発
+
+### 利用可能なコマンド
+
+#### 開発
+```bash
+pnpm dev              # フロントエンド + バックエンド並列起動
+pnpm dev:admin        # フロントエンドのみ
+pnpm dev:api          # バックエンドのみ
+```
+
+#### ビルド
+```bash
+pnpm build            # 両方ビルド
+pnpm build:admin      # フロントエンドのみ
+pnpm build:api        # バックエンドのみ
+pnpm lint             # ESLint実行
+```
+
+#### データベース
+```bash
+pnpm db:generate      # Prisma Client生成
+pnpm db:migrate       # マイグレーション実行
+pnpm db:push          # スキーマをDBにプッシュ（開発専用）
+pnpm db:studio        # Prisma Studio起動
+```
+
+#### Docker
+```bash
+pnpm docker:up        # PostgreSQL + MinIO起動
+pnpm docker:down      # サービス停止
+```
+
+### プロジェクト構成（詳細）
+
+```
+apps/api/src/
+├── auth/                    # 認証モジュール
+│   ├── auth.service.ts      # JWT生成・検証
+│   ├── jwt.strategy.ts      # Passport JWT戦略
+│   └── auth.controller.ts   # GET /auth/me
+├── users/                   # ユーザー管理モジュール
+│   ├── users.service.ts     # CRUD操作
+│   ├── users.controller.ts  # RESTエンドポイント
+│   └── dto/                 # データ転送オブジェクト
+├── articles/                # 記事管理モジュール
+│   ├── articles.service.ts  # CRUD + 公開機能
+│   ├── articles.controller.ts
+│   └── dto/
+├── prisma/                  # Prismaサービス
+│   ├── prisma.service.ts    # DB接続管理
+│   └── prisma.module.ts
+├── common/                  # 共通機能
+│   ├── guards/              # JwtAuthGuard, RolesGuard
+│   └── decorators/          # @Roles() デコレーター
+├── app.module.ts            # ルートモジュール
+└── main.ts                  # エントリーポイント
+```
+
+## 🌐 API エンドポイント
+
+### 認証
+- `GET /api/auth/me` - 現在のユーザー情報取得（JWT必須）
+
+### ユーザー管理（認証必須）
+- `GET /api/users` - ユーザー一覧
+- `GET /api/users/:id` - ユーザー詳細
+- `POST /api/users` - ユーザー作成（Admin専用）
+- `PATCH /api/users/:id` - ユーザー更新（Admin専用）
+- `DELETE /api/users/:id` - ユーザー削除（Admin専用）
+
+### 記事管理
+- `GET /api/articles` - 記事一覧（ページネーション・フィルター対応）
+- `GET /api/articles/:id` - 記事詳細（ID指定）
+- `GET /api/articles/slug/:slug` - 記事詳細（slug指定）
+- `POST /api/articles` - 記事作成（認証必須）
+- `PATCH /api/articles/:id` - 記事更新（認証必須）
+- `POST /api/articles/:id/publish` - 記事公開（Admin専用）
+- `DELETE /api/articles/:id` - 記事削除（Admin専用）
+
+**認証方法:**
+
+```bash
+# Authorizationヘッダーに JWT Bearer トークンを含める
+Authorization: Bearer <your-jwt-token>
 ```
 
 ## 🎨 デザインシステム
@@ -128,12 +314,49 @@ CSS変数で管理されたHSLベースのカラーシステム：
 - **Badge**: ステータスラベル（3バリアント）
 - **RatingStars**: 星評価表示（部分星対応）
 
+## 🔧 トラブルシューティング
+
+### データベース接続エラー
+
+```bash
+# Dockerコンテナが起動しているか確認
+docker ps
+
+# DATABASE_URLが正しいか確認
+cat .env | grep DATABASE_URL
+
+# Dockerサービスを再起動
+pnpm docker:down && pnpm docker:up
+```
+
+### Prisma Clientエラー
+
+```bash
+# Prisma Clientを再生成
+pnpm db:generate
+
+# データベースをリセット（⚠️ 全データ削除）
+pnpm db:push --force-reset
+```
+
+### ポート競合エラー
+
+使用ポート:
+- **Frontend**: 3000
+- **API**: 3001
+- **PostgreSQL**: 5432
+- **MinIO API**: 9000
+- **MinIO Console**: 9001
+
+他のアプリが使用している場合は、`.env` や `docker-compose.yml` でポートを変更してください。
+
 ## 📚 ドキュメント
 
 詳細な設計・仕様書は `docs/` ディレクトリに格納されています：
 
 - **[システム設計概要](docs/01_system_design_overview.md)** - 技術スタック、データモデル、API設計
 - **[UIデザイン仕様](docs/02_ui_design_spec.md)** - デザインシステム、コンポーネントガイドライン
+- **[CLAUDE.md](CLAUDE.md)** - Claude Code向けガイド
 
 ## 🗺️ ロードマップ
 
@@ -145,19 +368,25 @@ CSS変数で管理されたHSLベースのカラーシステム：
 - [x] プロバイダー詳細ページ（`/doctor/[slug]`）
 - [x] レスポンシブデザイン実装
 - [x] デザインシステム定義
+- [x] **NestJS APIバックエンド基盤**
+- [x] **PostgreSQL + Prisma セットアップ**
+- [x] **JWT認証基盤**
+- [x] **Docker開発環境**
+- [x] **ユーザー管理API（CRUD）**
+- [x] **記事管理API（CRUD + 公開機能）**
 
-### 🚧 計画中
+### 🚧 開発中・計画中
 
-- [ ] NestJS APIバックエンド
-- [ ] PostgreSQL + Prisma セットアップ
-- [ ] 認証システム（Auth0/NextAuth）
-- [ ] CMSコンテンツ管理機能
-  - [ ] 記事/ページ管理
-  - [ ] メディアアップロード
-  - [ ] 下書き/公開ワークフロー
-- [ ] 検索・フィルタリング機能
+- [ ] 認証システム実装（Auth0/NextAuth統合）
+- [ ] フロントエンド管理画面
+  - [ ] ユーザー管理UI
+  - [ ] 記事管理UI
+  - [ ] TipTap エディタ統合
+- [ ] 公開API＋キャッシング
+- [ ] ページ管理機能（将来）
+- [ ] メディアアップロード機能（MinIO統合）
+- [ ] 検索・フィルタリング強化
 - [ ] ソート機能
-- [ ] Docker開発環境
 
 ## 🤝 コントリビューション
 
@@ -169,4 +398,4 @@ CSS変数で管理されたHSLベースのカラーシステム：
 
 ---
 
-**Built with ❤️ using Next.js, TypeScript, and Tailwind CSS**
+**Built with ❤️ using Next.js, NestJS, TypeScript, and Tailwind CSS**
